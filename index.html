@@ -520,7 +520,7 @@ function vSettings(){
 }
 
 /* ---------- Rendu ---------- */
-const NAV=[['dash','🏠','Tableau de bord'],['cours','📚','Cours'],['exam','🗓️','Examens'],['plan','📅','Programme'],['pomo','⏱️','Pomodoro'],['notes','🎯','Notes & moyenne'],['flash','🃏','Flashcards'],['pdf','📄','Synthèses & PDF'],['set','⚙️','Paramètres']];
+const NAV=[['dash','🏠','Tableau de bord'],['cours','📚','Cours'],['exam','🗓️','Examens'],['plan','📅','Programme'],['pomo','⏱️','Pomodoro'],['notes','🎯','Notes & moyenne'],['flash','🃏','Flashcards'],['pdf','📄','Synthèses & PDF'],['fb','💬','Retour alpha'],['set','⚙️','Paramètres']];
 function render(anim){
   document.documentElement.classList.toggle('dark',S?S.theme=='dark':matchMedia('(prefers-color-scheme: dark)').matches);
   if(!S||!S.onboarded){
@@ -534,7 +534,7 @@ function render(anim){
   $('#tb').innerHTML=seg([[1,`${S.cfg.yr} 1`],[2,`${S.cfg.yr} 2`],[3,`${S.cfg.yr} 3`]],S.bloc,'bloc')+seg([['Q1',S.cfg.p1],['Q2',S.cfg.p2],['A',S.cfg.ann]],S.q,'q');
   const nv=NAV.map(([k,i,l])=>`<button data-a="view" data-v="${k}" class="nav ${V.v==k?'on':''}"><span>${i}</span>${l}</button>`).join('');
   $('#nav').innerHTML=nv;$('#mnav').innerHTML=nv;
-  const m=$('#main');m.innerHTML=({dash:vDash,cours:vCours,exam:vExam,plan:vPlan,pomo:vPomo,notes:vNotes,flash:vFlash,pdf:vPdf,set:vSettings})[V.v]();
+  const m=$('#main');m.innerHTML=({dash:vDash,cours:vCours,exam:vExam,plan:vPlan,pomo:vPomo,notes:vNotes,flash:vFlash,pdf:vPdf,fb:vFeedback,set:vSettings})[V.v]();
   if(anim){m.classList.remove('fade');void m.offsetWidth;m.classList.add('fade')}
   $('#th').textContent=S.theme=='dark'?'☀️':'🌙';upPomo();
   // Rappel de sauvegarde tous les 7 jours
@@ -576,6 +576,7 @@ const A={
     <p><strong>🔒 100 % privé :</strong> StudyFlow ne possède aucun serveur central. Vos cours, notes, flashcards et fichiers PDF sont stockés uniquement dans la mémoire locale de votre navigateur (<code>localStorage</code> et <code>IndexedDB</code>).</p>
     <p><strong>💾 Sauvegardes :</strong> Si vous videz l'historique ou les données de navigation de votre navigateur, vos données locales seront effacées. Utilisez régulièrement le bouton <em>Sauvegarder</em> en haut à droite.</p>
     <p><strong>🤝 Partage :</strong> Vous pouvez exporter un paquet de flashcards ou votre liste de cours et l'envoyer à vos camarades. Ils pourront l'importer sans écraser leurs propres données.</p>
+    <p><strong>💬 Retour alpha :</strong> Seuls la note et le commentaire que vous envoyez volontairement via l'onglet « Retour alpha » quittent votre appareil.</p>
   </div>`,null,'Fermer'),
   view:d=>{V.v=d.v;render(1)},
   bloc:d=>{S.bloc=+d.v;save();render(1)},
@@ -819,6 +820,41 @@ document.addEventListener('pointermove',e=>{if(!Rd||!Rd.dr)return;const p=pp(e);
 document.addEventListener('keydown',e=>{if(V.v!='pdf'||!Rd||!Rd.doc||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(e.key=='ArrowRight')rgo(Rd.n+1);if(e.key=='ArrowLeft')rgo(Rd.n-1);if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='z'){e.preventDefault();A.rundo()}});
 window.addEventListener('resize',()=>{if(V.v=='pdf'&&Rd&&Rd.fit&&Rd.doc){clearTimeout(Rd.rt);Rd.rt=setTimeout(rPage,200)}});
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('focus')){document.body.classList.remove('focus');setTimeout(()=>{rUI();Rd?.fit&&rPage()},150)}});
+
+/* ---------- Retour alpha → Google Sheet (Apps Script) ---------- */
+const FB_URL='https://script.google.com/macros/s/AKfycby2U_vXKjPTysJUta0N7_dshhVb9Shm27P7nrzv49xUioDgC2Snaswf2vdVTEnamggd/exec';
+
+function vFeedback(){
+  const n=V.fbStar||0;
+  return head('Retour sur la version alpha','Ton avis aide à faire évoluer StudyFlow')
+  +`<div class="card max-w-xl">
+    <div class="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 text-sm leading-relaxed mb-5">
+      🚧 <strong>Ce site est une version alpha.</strong> Le développeur souhaite recevoir tes retours afin de faire évoluer le site, avec une sauvegarde interne, un système de compte, etc., pour protéger tes données contre les fausses manipulations.
+      <div class="mt-2 font-medium">Merci de sélectionner un nombre d'étoiles et de laisser un commentaire (obligatoire).</div>
+    </div>
+    <div class="text-xs font-medium text-zinc-500 mb-1">Note <span class="text-red-500">*</span></div>
+    <div class="flex gap-1 mb-4" role="radiogroup" aria-label="Note sur 5">${[1,2,3,4,5].map(i=>`<button data-a="fbstar" data-v="${i}" aria-label="${i} étoile${i>1?'s':''}" class="text-3xl transition active:scale-90 ${i<=n?'':'grayscale opacity-30'}">⭐</button>`).join('')}</div>
+    ${fld('Commentaire <span class="text-red-500">*</span> (10 caractères minimum)',`<textarea id="fb-c" rows="5" maxlength="2000" class="inp" placeholder="Ce que tu aimes, ce qui bug, les fonctionnalités qui te manquent…">${esc(V.fbTxt||'')}</textarea>`)}
+    <button class="btn pri mt-4" data-a="fbsend">📨 Envoyer mon avis</button>
+    <p class="text-xs text-zinc-500 mt-3">Seuls ta note et ton commentaire sont envoyés. Tes cours, notes et PDF restent sur ton appareil.</p>
+  </div>`;
+}
+Object.assign(A,{
+  fbstar:d=>{V.fbTxt=$('#fb-c')?.value||'';V.fbStar=+d.v;render()},
+  fbsend:async()=>{
+    const c=($('#fb-c')?.value||'').trim(),n=V.fbStar||0;
+    V.fbTxt=c;
+    if(!n)return toast('⭐ Choisis une note (obligatoire)');
+    if(c.length<10)return toast('✍️ Laisse un commentaire (10 caractères min.)');
+    if(!/^https:\/\//.test(FB_URL))return toast('Lien Google Apps Script non configuré');
+    if(Date.now()-(S.fbLast||0)<30000)return toast('Patiente quelques secondes avant un nouvel envoi');
+    try{
+      await fetch(FB_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify({stars:n,comment:c,system:S.cfg.yr+' · /'+S.cfg.max,ua:navigator.userAgent,version:'alpha'})});
+      S.fbLast=Date.now();save();V.fbStar=0;V.fbTxt='';render();toast('Merci pour ton retour 🙏');
+    }catch(e){toast('Envoi impossible : vérifie ta connexion et réessaie')}
+  }
+});
 
 render(1);
 </script>
