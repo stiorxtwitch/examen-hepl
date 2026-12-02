@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#4f46e5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Organise tes cours, planifie tes révisions, révise avec des flashcards et annote tes synthèses PDF gratuitement.">
+<title>StudyFlow · Ton espace d'études</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>tailwind.config={darkMode:'class'}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style type="text/tailwindcss">
+@layer components{
+.card{@apply bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm p-5 transition-shadow hover:shadow-md}
+.btn{@apply inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:scale-95 transition cursor-pointer}
+.pri{@apply bg-indigo-600 text-white hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400}
+.inp{@apply w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition}
+.nav{@apply flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 whitespace-nowrap transition}
+.nav.on{@apply bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300}
+}
+body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
+@keyframes up{from{opacity:0;transform:translateY(8px)}}
+.fade>*{animation:up .35s ease both}
+.flip{perspective:1200px}.flipin{transition:transform .6s cubic-bezier(.4,.2,.2,1);transform-style:preserve-3d}.flipin.f{transform:rotateY(180deg)}
+.face{backface-visibility:hidden;-webkit-backface-visibility:hidden;position:absolute;inset:0}.back{transform:rotateY(180deg)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.rd{height:calc(100vh - 11rem);min-height:480px}
+body.focus aside,body.focus header,body.focus #mnav{display:none}
+body.focus .rd{height:calc(100vh - 1.5rem)}
+body.focus #main{max-width:none;padding:.75rem}
+</style>
+</head>
+<body class="bg-zinc-50 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-100 min-h-screen antialiased">
+
+<!-- LANDING PAGE & ONBOARDING (Affiché si nouvel utilisateur) -->
+<div id="welcome" class="hidden min-h-screen flex flex-col justify-between bg-gradient-to-b from-indigo-50/70 via-white to-zinc-50 dark:from-indigo-950/30 dark:via-zinc-950 dark:to-zinc-950">
+  <header class="max-w-6xl mx-auto w-full px-6 py-5 flex items-center justify-between">
+    <div class="text-xl font-bold tracking-tight flex items-center gap-2">🎓 <span>StudyFlow</span></div>
+    <div class="flex gap-2">
+      <button class="btn" data-a="imp">⬆️ Importer une sauvegarde</button>
+      <button class="btn" data-a="theme" id="wth">🌙</button>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-6 py-8 md:py-12">
+    <div class="text-center max-w-2xl mx-auto mb-10">
+      <span class="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">100 % gratuit · Sans pub · Privé</span>
+      <h1 class="text-3xl md:text-5xl font-bold tracking-tight mt-4">Tout ton bachelier ou master, au même endroit.</h1>
+      <p class="text-zinc-600 dark:text-zinc-400 mt-4 text-base md:text-lg">Suis l'avancement de tes chapitres, génère ton planning de blocus automatiquement, révise avec des flashcards et surligne tes PDF.</p>
+    </div>
+
+    <!-- Formulaire de démarrage rapide -->
+    <div class="card max-w-xl mx-auto !p-6 md:!p-8 shadow-xl border-indigo-100 dark:border-indigo-900/40">
+      <h2 class="text-lg font-semibold mb-4">🚀 Configure ton espace en 10 secondes</h2>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-zinc-500 mb-1">Ton prénom (optionnel)</label>
+          <input id="ob-name" class="inp" placeholder="Ex. Camille">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-zinc-500 mb-1">Ton système d'études</label>
+          <select id="ob-sys" class="inp">
+            <option value="be">🇧🇪 Belgique (Blocs 1-3 · Q1 / Q2 · Notes /20 · ECTS)</option>
+            <option value="fr">🇫🇷 France (Licences L1-L3 · S1 / S2 · Notes /20 · ECTS)</option>
+            <option value="pct">🌍 International (Années 1-3 · S1 / S2 · Notes /100)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-zinc-500 mb-1">Comment veux-tu commencer ?</label>
+          <select id="ob-tpl" class="inp">
+            <option value="empty">✨ Espace vierge (je crée mes propres cours)</option>
+            <option value="sante">🩺 Modèle exemple : Soins infirmiers / Santé</option>
+            <option value="droit">⚖️ Modèle exemple : Droit / Sciences humaines</option>
+            <option value="ing">💻 Modèle exemple : Informatique / Ingénieur</option>
+          </select>
+        </div>
+        <button class="btn pri w-full !py-3 text-base font-semibold mt-2" data-a="startapp">Commencer à étudier →</button>
+      </div>
+    </div>
+
+    <div class="grid sm:grid-cols-3 gap-4 mt-12 text-sm">
+      <div class="card !p-4"><div class="text-xl mb-1">📅</div><div class="font-semibold">Planning intelligent</div><div class="text-zinc-500 text-xs mt-1">Génère tes créneaux d'étude selon la date de tes examens et tes crédits.</div></div>
+      <div class="card !p-4"><div class="text-xl mb-1">📄</div><div class="font-semibold">Lecteur PDF & Fluo</div><div class="text-zinc-500 text-xs mt-1">Importe tes syllabi, surligne tes cours et garde un chrono Pomodoro intégré.</div></div>
+      <div class="card !p-4"><div class="text-xl mb-1">🤝</div><div class="font-semibold">Partage entre étudiants</div><div class="text-zinc-500 text-xs mt-1">Exporte et partage tes paquets de flashcards ou ta liste de cours à ta promo.</div></div>
+    </div>
+  </main>
+
+  <footer class="text-center text-xs text-zinc-500 py-6 px-4">
+    Tes données restent stockées localement sur ton appareil. <button class="underline hover:text-indigo-500" data-a="legal">Confidentialité & Infos</button>
+  </footer>
+</div>
+
+<!-- APPLICATION PRINCIPALE -->
+<div id="app" class="flex min-h-screen">
+  <aside class="hidden md:flex w-60 shrink-0 flex-col gap-1 p-4 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 sticky top-0 h-screen">
+    <div class="px-3 py-3 mb-2 flex items-center justify-between">
+      <span class="text-lg font-bold tracking-tight">🎓 StudyFlow</span>
+    </div>
+    <div id="nav" class="flex flex-col gap-1 overflow-y-auto"></div>
+    <div class="mt-auto pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-2 px-2 text-xs text-zinc-500">
+      <div id="backup-warn" class="hidden p-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300">
+        💾 Pense à exporter une sauvegarde de tes données !
+      </div>
+      <div class="flex items-center justify-between">
+        <button class="hover:text-indigo-500 underline" data-a="legal">Confidentialité</button>
+        <button class="hover:text-indigo-500 underline" data-a="sharecursus">Partager cursus</button>
+      </div>
+    </div>
+  </aside>
+  <div class="flex-1 min-w-0">
+    <header class="sticky top-0 z-20 backdrop-blur bg-white/80 dark:bg-zinc-950/80 border-b border-zinc-200 dark:border-zinc-800 px-4 md:px-8 py-3 flex flex-wrap items-center gap-3">
+      <div id="tb" class="flex flex-wrap items-center gap-3"></div>
+      <div class="ml-auto flex gap-2">
+        <button class="btn" data-a="exp" title="Sauvegarder toutes mes données (JSON)">⬇️ <span class="hidden sm:inline">Sauvegarder</span></button>
+        <button class="btn" data-a="imp" title="Importer une sauvegarde ou un paquet partagé">⬆️ <span class="hidden sm:inline">Importer</span></button>
+        <button class="btn" data-a="theme" id="th" title="Changer de thème">🌙</button>
+        <input type="file" id="imp" accept="application/json,.json" class="hidden">
+      </div>
+    </header>
+    <nav id="mnav" class="md:hidden flex overflow-x-auto gap-1 px-3 py-2 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"></nav>
+    <main id="main" class="p-4 md:p-8 max-w-6xl mx-auto"></main>
+  </div>
+</div>
+<div id="modal"></div>
+<div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60]"></div>
+
+<script>
+// Génération dynamique du manifeste PWA pour installation mobile
+const manifest={name:"StudyFlow · Espace d'études",short_name:"StudyFlow",start_url:".",display:"standalone",background_color:"#09090b",theme_color:"#4f46e5",icons:[{src:"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%234f46e5'/><text x='50' y='68' font-size='55' text-anchor='middle'>🎓</text></svg>",sizes:"192x192",type:"image/svg+xml"}]};
+const mLink=document.createElement('link');mLink.rel='manifest';mLink.href=URL.createObjectURL(new Blob([JSON.stringify(manifest)],{type:'application/json'}));document.head.appendChild(mLink);
+
+const $=s=>document.querySelector(s),uid=()=>Math.random().toString(36).slice(2,9),K='studyflow_v2';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let mem=null;
+const load=()=>{try{return JSON.parse(localStorage.getItem(K))||JSON.parse(localStorage.getItem('mes_cours_v1'))}catch(e){return mem}};
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){mem=JSON.parse(JSON.stringify(S))}};
+const day=(n,h)=>{const d=new Date(Date.now()+n*864e5);d.setHours(h,0,0,0);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16)};
+
+const SYS={
+  be:{yr:'Bloc',p1:'Q1',p2:'Q2',ann:'Vue annuelle',max:20,pass:10,ects:true},
+  fr:{yr:'Année',p1:'S1',p2:'S2',ann:'Année complète',max:20,pass:10,ects:true},
+  pct:{yr:'Année',p1:'S1',p2:'S2',ann:'Année complète',max:100,pass:50,ects:false}
+};
+
+function makeTemplate(tpl,sysKey,userName){
+  const cfg=Object.assign({userName:userName||'',lastExport:Date.now()},SYS[sysKey]||SYS.be);
+  const mk=(name,code,bloc,q,ects,color,t,[r,s,e],study,obt='',tgt='')=>({id:uid(),name,code,bloc,q,ects,color,study,obt,tgt,ch:t.map((x,i)=>({id:uid(),t:x,r:i<r,s:i<s,e:i<e}))});
+  let C=[],exams=[],decks=[],tasks=[];
+
+  if(tpl=='sante'){
+    C=[
+      mk('Soins infirmiers en pneumologie','SIN210',1,'Q1',6,'#6366f1',['Anatomie respiratoire','Bilan respiratoire & ABCDE','BPCO & asthme','Oxygénothérapie'],[3,2,1],3600,'',14),
+      mk('Pharmacologie clinique','PHA220',1,'Q1',5,'#ec4899',['Pharmacocinétique','Antibiotiques','Antalgiques & opioïdes','Calcul de doses'],[2,1,0],1800,'',12),
+      mk('Physiopathologie','PAT230',1,'Q1',5,'#10b981',['Système cardiovasculaire','Système respiratoire','Système rénal'],[1,0,0],0,'',12),
+      mk('Santé mentale & psychiatrie','PSY240',1,'Q2',5,'#f59e0b',['Troubles de l\'humeur','Troubles anxieux','Relation d\'aide'],[0,0,0],0,'',13)
+    ];
+    const by=k=>C.find(c=>c.code==k).id,cards=(...p)=>p.map(([q,a])=>({id:uid(),q,a,k:0}));
+    exams=[['SIN210',14,9,'Écrit · Auditoire B'],['PHA220',18,14,'QCM + calculs de doses'],['PAT230',25,9,'Écrit']].map(([k,n,h,note])=>({id:uid(),cid:by(k),date:day(n,h),note}));
+    decks=[{id:uid(),cid:by('SIN210'),name:'Vocabulaire respiratoire',cards:cards(['Dyspnée','Sensation de gêne ou de difficulté à respirer'],['Cyanose','Coloration bleutée de la peau due à un manque d\'oxygène'],['SpO₂ normale adulte sain','≥ 95 %'])}];
+    tasks=[[by('SIN210'),'Refaire le schéma de l\'ABCDE'],[by('PHA220'),'Maîtriser 10 calculs de doses']].map(([c,t])=>({id:uid(),cid:c,t,d:0}));
+  } else if(tpl=='droit'){
+    C=[
+      mk('Droit constitutionnel','DRT101',1,'Q1',6,'#6366f1',['Séparation des pouvoirs','État fédéral & institutions','Droits fondamentaux'],[2,1,0],2400,'',13),
+      mk('Droit des obligations','DRT102',1,'Q1',6,'#ec4899',['Formation du contrat','Responsabilité civile','Exécution et sanctions'],[1,1,0],1800,'',12),
+      mk('Introduction à la sociologie','SOC103',1,'Q2',4,'#10b981',['Auteurs classiques','Stratification sociale','Méthodes d\'enquête'],[0,0,0],0,'',14)
+    ];
+    const by=k=>C.find(c=>c.code==k).id;
+    exams=[['DRT101',16,9,'Oral'],['DRT102',22,14,'Cas pratiques']].map(([k,n,h,note])=>({id:uid(),cid:by(k),date:day(n,h),note}));
+    decks=[{id:uid(),cid:by('DRT102'),name:'Articles clés du Code civil',cards:[{id:uid(),q:'Quelles sont les conditions de validité d\'un contrat ?',a:'Consentement, capacité, objet certain et cause licite.',k:0}]}];
+  } else if(tpl=='ing'){
+    C=[
+      mk('Algorithmique & Structures de données','INF101',1,'Q1',6,'#6366f1',['Complexité temporelle (Big O)','Arbres et graphes','Algorithmes de tri'],[3,2,2],4200,'',15),
+      mk('Analyse mathématique','MAT102',1,'Q1',6,'#0ea5e9',['Limites et continuité','Calcul intégral','Équations différentielles'],[2,1,1],3000,'',12),
+      mk('Architecture des ordinateurs','INF103',1,'Q2',5,'#8b5cf6',['Algèbre de Boole','Assembleur','Mémoire cache'],[0,0,0],0,'',13)
+    ];
+    const by=k=>C.find(c=>c.code==k).id;
+    exams=[['INF101',12,9,'Examen sur machine'],['MAT102',19,9,'Écrit sans calculatrice']].map(([k,n,h,note])=>({id:uid(),cid:by(k),date:day(n,h),note}));
+    decks=[{id:uid(),cid:by('INF101'),name:'Complexités classiques',cards:[{id:uid(),q:'Complexité moyenne du QuickSort ?',a:'O(n log n)',k:0}]}];
+  }
+
+  return {
+    onboarded:true,
+    theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light',
+    bloc:1, q:'Q1',
+    cfg,
+    pomo:{w:25,b:5},
+    courses:C, exams, decks, tasks, hist:[],
+    plan:{slots:[],cfg:{start:'08:00',end:'20:00',work:50,sb:10,lb:30,every:3,max:6,days:[1,2,3,4,5,6,0]}}
+  };
+}
+
+let S=load();
+const norm=()=>{
+  if(!S)return;
+  S.cfg=Object.assign({userName:'',yr:'Bloc',p1:'Q1',p2:'Q2',ann:'Vue annuelle',max:20,pass:10,ects:true,lastExport:Date.now()},S.cfg||{});
+  S.exams=S.exams||[];S.decks=S.decks||[];S.pomo=S.pomo||{w:25,b:5};S.tasks=S.tasks||[];S.hist=S.hist||[];S.plan=S.plan||{};S.plan.slots=S.plan.slots||[];
+  S.plan.cfg=Object.assign({start:'08:00',end:'20:00',work:50,sb:10,lb:30,every:3,max:6,days:[1,2,3,4,5,6,0]},S.plan.cfg||{});
+};
+if(S){S.onboarded=true;norm();}
+
+let V={v:'dash',fd:null,rv:null,pf:null,wk:0,ex:'list',cm:null},P={mode:'w',left:25*60,run:false,cid:'',last:0,n:0,iv:null,sid:'',slot:null},MK=null,tt;
+if(S)P.left=S.pomo.w*60;
+
+const PAL=['#6366f1','#ec4899','#10b981','#f59e0b','#0ea5e9','#8b5cf6','#ef4444','#14b8a6'];
+const GH={id:'',name:'Cours supprimé',code:'—',color:'#a1a1aa',ects:0,bloc:0,q:'',ch:[],study:0,obt:'',tgt:''};
+const cid=id=>S.courses.find(c=>c.id==id);
+const cidS=id=>cid(id)||GH;
+const fl=()=>S.courses.filter(c=>c.bloc==S.bloc&&(S.q=='A'||c.q==S.q));
+const exs=()=>{const ids=new Set(fl().map(c=>c.id));return S.exams.filter(e=>ids.has(e.cid)).sort((a,b)=>a.date<b.date?-1:1)};
+const pName=q=>q=='Q1'?S.cfg.p1:q=='Q2'?S.cfg.p2:S.cfg.ann;
+const lbl=()=>`${S.cfg.yr} ${S.bloc} · ${pName(S.q)}`;
+const cprog=c=>{const n=c.ch.length*3;return n?Math.round(c.ch.reduce((a,h)=>a+(+h.r)+(+h.s)+(+h.e),0)/n*100):0};
+const gprog=cs=>{let a=0,b=0;cs.forEach(c=>c.ch.forEach(h=>{a+=(+h.r)+(+h.s)+(+h.e);b+=3}));return b?Math.round(a/b*100):0};
+const fmtT=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')}`:`${m} min`};
+const bar=(p,c)=>`<div class="h-2 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden"><div class="h-full rounded-full transition-all duration-500" style="width:${p}%;background:${c}"></div></div>`;
+const head=(t,s,b='')=>`<div class="flex flex-wrap items-end justify-between gap-3 mb-6"><div><h1 class="text-2xl font-semibold tracking-tight">${t}</h1><p class="text-sm text-zinc-500">${s}</p></div>${b}</div>`;
+const empty=m=>`<div class="card text-center text-zinc-500 py-12">${m}</div>`;
+const badge=(t,c)=>`<span class="px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap bg-${c}-100 text-${c}-700 dark:bg-${c}-500/15 dark:text-${c}-300">${t}</span>`;
+const sel=(id,o,v,x='')=>`<select id="${id}" class="inp" ${x}>${o.map(([a,b])=>`<option value="${a}" ${a==v?'selected':''}>${esc(b)}</option>`).join('')}</select>`;
+const fld=(l,h)=>`<div><label class="block text-xs font-medium text-zinc-500 mb-1">${l}</label>${h}</div>`;
+const seg=(it,v,a)=>`<div class="inline-flex p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800">${it.map(([x,l])=>`<button data-a="${a}" data-v="${x}" class="px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${x==v?'bg-white dark:bg-zinc-700 shadow text-indigo-600 dark:text-indigo-300':'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'}">${l}</button>`).join('')}</div>`;
+const toast=m=>{$('#toast').innerHTML=`<div class="px-4 py-2 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-sm shadow-lg">${esc(m)}</div>`;clearTimeout(tt);tt=setTimeout(()=>$('#toast').innerHTML='',2800)};
+function cd(e){const ms=new Date(e.date)-Date.now();if(ms<0)return{t:'Terminé',c:'zinc'};const d=Math.ceil(ms/864e5);return{t:ms<864e5?Math.floor(ms/36e5)+' h restantes':d+' jour'+(d>1?'s':''),c:d<=7?'red':d<=21?'amber':'emerald'}}
+
+/* ---------- Helpers dates / programme ---------- */
+const dk=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const tm=s=>{const[a,b]=String(s||'0:0').split(':');return(+a||0)*60+(+b||0)};
+const hm=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+const hh=s=>s.replace(/^0/,'').replace(':','h');
+const dayAdd=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const mon=o=>{const d=new Date();d.setHours(0,0,0,0);return dayAdd(d,-((d.getDay()+6)%7)+o*7)};
+const KL={r:'Théorie',s:'Synthèse',e:'Exercices'},DN=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
+const markSlot=(s,v)=>{s.done=v?1:0;const c=cid(s.cid),h=c&&c.ch.find(x=>x.id==s.chid);if(h&&s.k)h[s.k]=!!v};
+
+function genWeek(o){
+  const g=S.plan.cfg,w0=mon(o),t0=new Date();t0.setHours(0,0,0,0);const today=dk(t0);
+  const wk=[...Array(7)].map((_,i)=>dayAdd(w0,i)).filter(d=>dk(d)>=today),keys=new Set(wk.map(dk));
+  S.plan.slots=S.plan.slots.filter(s=>s.done||!keys.has(s.date));
+  const taken=new Set(S.plan.slots.filter(s=>!s.done&&s.date>=today&&s.chid).map(s=>s.chid+s.k)),ref=wk[0]||t0,Q={},U={},E={};
+  fl().forEach(c=>{
+    const xs=S.exams.filter(e=>e.cid==c.id).map(e=>new Date(e.date.slice(0,10)+'T00:00')).filter(d=>d>=ref).sort((a,b)=>a-b);
+    if(S.exams.some(e=>e.cid==c.id)&&!xs.length)return;
+    const q=[];c.ch.forEach(h=>['r','s','e'].forEach(k=>{if(!h[k]&&!taken.has(h.id+k))q.push({h,k})}));
+    const dl=xs[0]?Math.max(1,Math.round((xs[0]-ref)/864e5)):null,wl=dl?Math.max(1,Math.ceil(dl/7)):8;
+    const rem=c.ch.length?q.length:Math.ceil((c.ects||4)/2),u=Math.ceil(Math.max(rem,xs[0]?2:0)/wl);
+    if(u>0){Q[c.id]=q;U[c.id]=u;E[c.id]=xs[0]||null}
+  });
+  let n=0;
+  wk.forEach(d=>{
+    if(!g.days.includes(d.getDay()))return;
+    const k=dk(d),ex0=S.plan.slots.filter(s=>s.date==k).sort((a,b)=>tm(a.start)-tm(b.start));
+    let cur=tm(g.start),end=tm(g.end),cnt=ex0.length,last=null;const pl={};
+    if(ex0.length){const l=ex0[ex0.length-1];cur=Math.max(cur,tm(l.start)+l.min+g.sb)}
+    if(k==today){const nw=new Date();cur=Math.max(cur,Math.ceil((nw.getHours()*60+nw.getMinutes())/15)*15)}
+    while(cnt<g.max){
+      const len=Math.min(g.work,end-cur);if(len<25)break;
+      let best=null,bs=0;
+      for(const id in U){
+        if(U[id]<=0)continue;const x=E[id],dd=x?Math.round((x-d)/864e5):45;if(x&&dd<1)continue;
+        const sc=(1+(cid(id).ects||5)/10)*(1+U[id])/Math.pow(dd+1,1.2)*(id==last?.5:1)*Math.pow(.8,pl[id]||0);
+        if(sc>bs){bs=sc;best=id}
+      }
+      if(!best)break;
+      const st=Q[best].shift();U[best]--;pl[best]=(pl[best]||0)+1;last=best;
+      S.plan.slots.push({id:uid(),cid:best,chid:st?st.h.id:'',k:st?st.k:'',title:st?`${st.h.t} · ${KL[st.k]}`:'Révision générale',date:k,start:hm(cur),min:len,done:0});
+      n++;cnt++;cur+=len+(cnt%g.every==0?g.lb:g.sb);
+    }
+  });
+  return n;
+}
+
+/* ---------- Vues ---------- */
+function histHtml(){
+  const d0=new Date();d0.setHours(0,0,0,0);
+  const days=[...Array(7)].map((_,i)=>dayAdd(d0,i-6)),sum=d=>S.hist.filter(h=>h.date>=+d&&h.date<+dayAdd(d,1)).reduce((a,h)=>a+h.sec,0),vals=days.map(sum),mx=Math.max(60,...vals),rec=S.hist.slice(-4).reverse();
+  return `<div class="card mt-5"><div class="flex justify-between mb-4"><h2 class="font-semibold">Temps étudié ces 7 derniers jours</h2><span class="text-sm text-zinc-500">${fmtT(vals.reduce((a,b)=>a+b,0))}</span></div>
+  <div class="grid grid-cols-7 gap-2 items-end h-28">${days.map((d,i)=>`<div class="flex flex-col items-center justify-end h-full gap-1"><span class="text-[10px] text-zinc-500">${vals[i]?fmtT(vals[i]):''}</span><div class="w-full rounded-t-lg bg-indigo-500/80" style="height:${vals[i]/mx*65}%;min-height:${vals[i]?4:2}px"></div><span class="text-[10px] text-zinc-400">${d.toLocaleDateString('fr-BE',{weekday:'short'})}</span></div>`).join('')}</div>
+  ${rec.length?`<div class="mt-4 text-xs text-zinc-500 space-y-1">${rec.map(h=>`<div>• ${new Date(h.date).toLocaleDateString('fr-BE',{day:'numeric',month:'short'})} · ${esc(cidS(h.cid).name)} · ${fmtT(h.sec)}</div>`).join('')}</div>`:`<p class="text-xs text-zinc-500 mt-4">Lancez un Pomodoro : vos sessions récentes apparaîtront ici.</p>`}</div>`;
+}
+function vDash(){
+  const cs=fl(),up=exs().filter(e=>new Date(e.date)>Date.now()),n=up[0],tot=cs.reduce((a,c)=>a+(c.study||0),0);
+  const st=(i,l,v,s)=>`<div class="card"><div class="text-2xl">${i}</div><div class="text-xs text-zinc-500 mt-2">${l}</div><div class="text-2xl font-semibold mt-0.5">${v}</div><div class="text-xs text-zinc-500 truncate">${s}</div></div>`;
+  const greet=S.cfg.userName?`Bonjour ${esc(S.cfg.userName)} 👋`:'Bonjour 👋';
+  return head(greet,lbl())+`<div class="grid grid-cols-2 ${S.cfg.ects?'lg:grid-cols-4':'lg:grid-cols-3'} gap-4">`
+   +st('📈','Progression',gprog(cs)+' %',cs.length+' cours')
+   +(S.cfg.ects?st('🎓','Crédits',cs.reduce((a,c)=>a+(+c.ects||0),0)+' ECTS',lbl()):'')
+   +st('⏳','Prochain examen',n?cd(n).t:'—',n?esc(cidS(n.cid).name):'Aucun examen prévu')
+   +st('🔥','Temps d\'étude',fmtT(tot),'cumulé sur la sélection')+`</div>
+  ${histHtml()}
+  <div class="grid lg:grid-cols-5 gap-5 mt-5">
+   <div class="card lg:col-span-3"><h2 class="font-semibold mb-4">Avancement par cours</h2>${cs.length?cs.map(c=>`<div class="mb-4 last:mb-0"><div class="flex justify-between text-sm mb-1.5"><span class="truncate font-medium"><span class="inline-block w-2.5 h-2.5 rounded-full mr-2" style="background:${c.color}"></span>${esc(c.name)}</span><span class="text-zinc-500">${cprog(c)} %</span></div>${bar(cprog(c),c.color)}</div>`).join(''):`<p class="text-sm text-zinc-500">Aucun cours dans cette sélection. <button class="text-indigo-600 underline" data-a="view" data-v="cours">Créer mon premier cours →</button></p>`}</div>
+   <div class="card lg:col-span-2"><h2 class="font-semibold mb-4">Prochains examens</h2>${up.length?up.slice(0,4).map(e=>{const c=cidS(e.cid),k=cd(e);return`<div class="flex items-center justify-between gap-2 py-2.5 border-b last:border-0 border-zinc-100 dark:border-zinc-800"><div class="min-w-0"><div class="text-sm font-medium truncate">${esc(c.name)}</div><div class="text-xs text-zinc-500">${new Date(e.date).toLocaleDateString('fr-BE',{day:'numeric',month:'long'})}</div></div>${badge(k.t,k.c)}</div>`}).join(''):`<p class="text-sm text-zinc-500">Aucun examen à venir.</p>`}</div></div>`;
+}
+const taskBox=c=>{const t=S.tasks.filter(x=>x.cid==c.id);return `<div class="mt-5 pt-4 border-t border-zinc-100 dark:border-zinc-800"><div class="text-xs font-medium text-zinc-500 mb-2">🎯 Objectifs de révision (${t.filter(x=>x.d).length}/${t.length})</div>
+  ${t.map(x=>`<div class="flex items-center gap-2 text-sm py-1"><input type="checkbox" class="w-4 h-4 cursor-pointer" style="accent-color:${c.color}" data-c="tchk" data-id="${x.id}" ${x.d?'checked':''}><span class="flex-1 ${x.d?'line-through text-zinc-400':''}">${esc(x.t)}</span><button class="text-zinc-400 hover:text-red-500" data-a="deltask" data-id="${x.id}" title="Supprimer">×</button></div>`).join('')}
+  <div class="flex gap-2 mt-2"><input id="nt-${c.id}" class="inp" placeholder="Nouvel objectif…"><button class="btn" data-a="addtask" data-id="${c.id}">Ajouter</button></div></div>`};
+function courseCard(c){
+  const p=cprog(c);
+  return `<div class="card" style="border-top:4px solid ${c.color}"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="font-semibold truncate">${esc(c.name)}</div><div class="text-xs text-zinc-500">${esc(c.code)} ·${pName(c.q)}${S.cfg.ects?` · ${c.ects} ECTS`:''} · ⏱ ${fmtT(c.study||0)}</div></div><div class="flex gap-1"><button class="btn !px-2.5" data-a="editc" data-id="${c.id}" title="Modifier">✏️</button><button class="btn !px-2.5" data-a="delc" data-id="${c.id}" title="Supprimer">🗑️</button></div></div>
+  <div class="flex items-center gap-3 mt-4"><div class="flex-1">${bar(p,c.color)}</div><span class="text-sm font-semibold w-10 text-right">${p} %</span></div>
+  <div class="mt-4 flex text-[10px] font-medium text-zinc-400 px-1"><span class="flex-1">Chapitres</span><span class="w-14 text-center">Théorie</span><span class="w-14 text-center">Synthèse</span><span class="w-14 text-center">Exos</span><span class="w-6"></span></div>
+  ${c.ch.map(h=>`<div class="flex items-center text-sm px-1 py-1.5 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800/60 transition"><span class="flex-1 truncate ${h.r&&h.s&&h.e?'line-through text-zinc-400':''}">${esc(h.t)}</span>${['r','s','e'].map(k=>`<span class="w-14 grid place-items-center"><input type="checkbox" class="w-4 h-4 cursor-pointer" style="accent-color:${c.color}" data-c="chk" data-id="${c.id}" data-h="${h.id}" data-k="${k}" ${h[k]?'checked':''}></span>`).join('')}<button class="w-6 text-zinc-400 hover:text-red-500" data-a="delch" data-id="${c.id}" data-h="${h.id}" title="Supprimer le chapitre">×</button></div>`).join('')}
+  <div class="flex gap-2 mt-3"><input id="nc-${c.id}" class="inp" placeholder="Ajouter un chapitre…"><button class="btn" data-a="addch" data-id="${c.id}">Ajouter</button></div>${taskBox(c)}</div>`;
+}
+function vCours(){const cs=fl();return head('Mes cours',lbl(),`<div class="flex gap-2"><button class="btn" data-a="sharecursus" title="Partager la liste des cours à ta promo">📤 Partager cursus</button><button class="btn pri" data-a="newc">＋ Nouveau cours</button></div>`)+(cs.length?`<div class="grid xl:grid-cols-2 gap-5">${cs.map(courseCard).join('')}</div>`:empty('Aucun cours pour cette sélection. Créez le premier avec « Nouveau cours ».'))}
+
+/* ----- Examens + Export Calendrier .ICS ----- */
+function vExam(){
+  const sw=seg([['list','☰ Liste'],['cal','🗓️ Calendrier']],V.ex,'exv');
+  return V.ex=='cal'?vCal(sw):vExamList(sw);
+}
+function vExamList(sw){
+  const all=exs(),now=Date.now(),list=all.filter(e=>new Date(e.date)>=now).concat(all.filter(e=>new Date(e.date)<now));
+  return head('Examens',lbl(),`<div class="flex flex-wrap gap-2">${sw}${list.length?`<button class="btn" data-a="expics" title="Ajouter à Google / Apple Calendar">📆 Agenda (.ics)</button>`:''}<button class="btn pri" data-a="newe">＋ Nouvel examen</button></div>`)+(list.length?`<div class="space-y-3">${list.map(e=>{
+    const c=cidS(e.cid),d=new Date(e.date),k=cd(e);
+    return `<div class="card flex items-center gap-4 !p-4 ${k.c=='zinc'?'opacity-60':''}"><div class="w-14 text-center shrink-0 rounded-xl py-1.5" style="background:${c.color}1f"><div class="text-xl font-semibold leading-none" style="color:${c.color}">${d.getDate()}</div><div class="text-xs text-zinc-500">${d.toLocaleDateString('fr-BE',{month:'short'})}</div></div>
+    <div class="flex-1 min-w-0"><div class="font-medium truncate">${esc(c.name)}</div><div class="text-xs text-zinc-500 truncate">${d.toLocaleDateString('fr-BE',{weekday:'long'})} à ${d.toLocaleTimeString('fr-BE',{hour:'2-digit',minute:'2-digit'})}${e.note?' · '+esc(e.note):''}</div></div>
+    ${badge(k.t,k.c)}<button class="text-zinc-400 hover:text-red-500 px-1" data-a="dele" data-id="${e.id}" title="Supprimer">🗑️</button></div>`}).join('')}</div>
+    <p class="text-xs text-zinc-500 mt-4">🟢 plus de 3 semaines · 🟠 moins de 3 semaines · 🔴 moins d'une semaine</p>`:empty('Aucun examen planifié pour cette sélection.'));
+}
+function vCal(sw){
+  const t=new Date(),m=V.cm||(V.cm={y:t.getFullYear(),m:t.getMonth()}),first=new Date(m.y,m.m,1),st=dayAdd(first,-((first.getDay()+6)%7)),by={},tk=dk(t);
+  exs().forEach(e=>{const k=e.date.slice(0,10);(by[k]=by[k]||[]).push(e)});
+  const chip=e=>{const c=cidS(e.cid);return`<div class="rounded-md px-1.5 py-0.5 mb-0.5 text-[11px] leading-tight" style="background:${c.color}22;border-left:3px solid${c.color}"><span class="font-semibold">${hh(e.date.slice(11,16))}</span> ${esc(c.code||c.name)}${e.note?`<div class="text-zinc-500 truncate">${esc(e.note)}</div>`:''}</div>`};
+  const cell=i=>{
+    const d=dayAdd(st,i),k=dk(d),es=(by[k]||[]).slice().sort((a,b)=>a.date<b.date?-1:1),g={};
+    es.forEach(e=>{const h=e.date.slice(11,16);(g[h]=g[h]||[]).push(e)});
+    const body=Object.keys(g).sort().map(h=>g[h].length>1
+      ?`<div class="rounded-lg border border-red-300 dark:border-red-500/50 p-1 mb-1"><div class="text-[10px] font-semibold text-red-600 dark:text-red-400 leading-tight">${hh(h)} · ${g[h].map(e=>esc(cidS(e.cid).code||cidS(e.cid).name)).join(' + ')}</div>${g[h].map(chip).join('')}</div>`
+      :chip(g[h][0])).join('');
+    return`<div data-a="cday" data-v="${k}" class="min-h-[6.5rem] p-1.5 border-t border-l border-zinc-100 dark:border-zinc-800 cursor-pointer hover:bg-indigo-50/60 dark:hover:bg-indigo-500/10 transition ${d.getMonth()!=m.m?'opacity-40':''} ${k==tk?'bg-indigo-50 dark:bg-indigo-500/10':''}"><div class="text-xs mb-1 ${k==tk?'font-bold text-indigo-600 dark:text-indigo-300':'text-zinc-500'}">${d.getDate()}</div>${body}</div>`;
+  };
+  const nav=`<div class="flex flex-wrap items-center gap-2">${sw}<div class="flex gap-1"><button class="btn" data-a="cmv" data-v="-1">◀</button><button class="btn" data-a="ctoday">Aujourd'hui</button><button class="btn" data-a="cmv" data-v="1">▶</button></div><button class="btn pri" data-a="newe">＋ Examen</button></div>`;
+  return head(`<span class="capitalize">${first.toLocaleDateString('fr-BE',{month:'long',year:'numeric'})}</span>`,lbl()+' · cliquez sur un jour pour le détail',nav)
+   +`<div class="overflow-x-auto"><div class="card !p-0 overflow-hidden min-w-[720px] hover:!shadow-sm"><div class="grid grid-cols-7 text-xs font-medium text-zinc-500 text-center">${['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(x=>`<div class="py-2">${x}</div>`).join('')}</div><div class="grid grid-cols-7 border-r border-zinc-100 dark:border-zinc-800">${[...Array(42)].map((_,i)=>cell(i)).join('')}</div></div></div>`;
+}
+function dayModal(k){
+  const d=new Date(k+'T00:00'),es=exs().filter(e=>e.date.slice(0,10)==k).sort((a,b)=>a.date<b.date?-1:1),sl=S.plan.slots.filter(s=>s.date==k).sort((a,b)=>a.start<b.start?-1:1);
+  MK=null;
+  $('#modal').innerHTML=`<div class="bk fixed inset-0 z-50 grid place-items-center p-4 bg-black/40 backdrop-blur-sm"><div class="card w-full max-w-md max-h-[90vh] overflow-auto !p-6 hover:!shadow-sm"><h3 class="text-lg font-semibold capitalize">${d.toLocaleDateString('fr-BE',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</h3>
+  <h4 class="text-xs font-medium text-zinc-500 mt-4 mb-1">🎓 Examens (${es.length})</h4>${es.length?es.map(e=>{const c=cidS(e.cid);return`<div class="flex items-start gap-3 py-2 border-b last:border-0 border-zinc-100 dark:border-zinc-800"><span class="w-1.5 self-stretch rounded-full" style="background:${c.color}"></span><div class="flex-1 min-w-0"><div class="text-sm font-medium">${esc(c.name)}</div><div class="text-xs text-zinc-500">🕘 ${hh(e.date.slice(11,16))}${e.note?' · '+esc(e.note):''}</div></div><button class="text-zinc-400 hover:text-red-500" data-a="delex" data-id="${e.id}" data-v="${k}">🗑️</button></div>`}).join(''):`<p class="text-sm text-zinc-500 py-2">Aucun examen ce jour-là.</p>`}
+  <h4 class="text-xs font-medium text-zinc-500 mt-4 mb-1">📅 Blocs d'étude (${sl.length})</h4>${sl.length?sl.map(s=>{const c=cidS(s.cid);return`<div class="text-sm py-1.5 flex items-center gap-2 ${s.done?'opacity-50 line-through':''}"><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${c.color}"></span><span class="tabular-nums text-xs text-zinc-500">${s.start}–${hm(tm(s.start)+s.min)}</span><span class="truncate">${esc(c.code)} · ${esc(s.title)}</span></div>`}).join(''):`<p class="text-sm text-zinc-500 py-1">Rien de planifié.</p>`}
+  <div class="flex justify-between gap-2 mt-6"><button class="btn pri" data-a="newe" data-v="${k}">＋ Ajouter un examen</button><button class="btn" data-a="mclose">Fermer</button></div></div></div>`;
+}
+function addExam(k){
+  if(!S.courses.length)return toast('Créez d\'abord un cours');
+  const cs=fl().length?fl():S.courses;
+  modal('Nouvel examen',fld('Cours',sel('x-c',cs.map(c=>[c.id,`${S.cfg.yr[0]}${c.bloc} ·${c.name}`]),cs[0].id))+fld('Date et heure',`<input id="x-d" type="datetime-local" class="inp" value="${k?k+'T09:00':day(14,9)}">`)+fld('Note (lieu, type…)',`<input id="x-n" class="inp" placeholder="Écrit · Auditoire B">`),
+  ()=>{const d=$('#x-d').value;if(!d)return toast('La date est requise');S.exams.push({id:uid(),cid:$('#x-c').value,date:d,note:$('#x-n').value.trim()});close();save();render();toast('Examen ajouté');if(k)dayModal(d.slice(0,10))});
+}
+
+/* ----- Programme d'étude ----- */
+function slotCard(s){
+  const c=cidS(s.cid);
+  return `<div draggable="true" data-sl="${s.id}" class="rounded-xl p-2 text-xs border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 cursor-grab ${s.done?'opacity-50':''}" style="border-left:4px solid ${c.color}">
+  <div class="flex items-center gap-1.5"><input type="checkbox" class="w-3.5 h-3.5 cursor-pointer" style="accent-color:${c.color}" data-c="sdone" data-id="${s.id}" ${s.done?'checked':''}><span class="font-semibold tabular-nums">${s.start}–${hm(tm(s.start)+s.min)}</span><span class="ml-auto text-zinc-500">${s.min} min</span></div>
+  <div class="font-medium mt-1 truncate ${s.done?'line-through':''}">${esc(c.name)}</div><div class="text-zinc-500 truncate">${esc(s.title)}</div>
+  <div class="flex gap-1 mt-1.5"><button class="btn !px-2 !py-1 !text-xs" data-a="runslot" data-id="${s.id}" title="Lancer dans le Pomodoro">▶</button><button class="btn !px-2 !py-1 !text-xs" data-a="edits" data-id="${s.id}">✏️</button><button class="btn !px-2 !py-1 !text-xs" data-a="dels" data-id="${s.id}">🗑️</button></div></div>`;
+}
+function vPlan(){
+  if(!S.plan.init){S.plan.init=1;genWeek(V.wk);save()}
+  const g=S.plan.cfg,w0=mon(V.wk),days=[...Array(7)].map((_,i)=>dayAdd(w0,i)),keys=days.map(dk),tk=dk(new Date());
+  const wsl=S.plan.slots.filter(s=>keys.includes(s.date)),tot=wsl.reduce((a,s)=>a+s.min,0),dn=wsl.filter(s=>s.done).length;
+  const lab=`${days[0].toLocaleDateString('fr-BE',{day:'numeric',month:'short'})} –${days[6].toLocaleDateString('fr-BE',{day:'numeric',month:'long',year:'numeric'})}`;
+  const f=(l,k,t='number',x='')=>fld(l,`<input type="${t}" class="inp" data-c="pcfg" data-k="${k}" value="${g[k]}" ${x}>`);
+  const ctrl=`<div class="flex flex-wrap gap-2"><button class="btn" data-a="pwk" data-v="-1">◀</button><button class="btn" data-a="pwk" data-v="0">Cette semaine</button><button class="btn" data-a="pwk" data-v="1">▶</button><button class="btn" data-a="pclear">🧹 Vider</button><button class="btn pri" data-a="pgen">✨ Régénérer</button></div>`;
+  const col=(d,i)=>{
+    const k=keys[i],sl=S.plan.slots.filter(s=>s.date==k).sort((a,b)=>tm(a.start)-tm(b.start)),es=exs().filter(e=>e.date.slice(0,10)==k),dt=sl.reduce((a,s)=>a+s.min,0);
+    let h='';
+    sl.forEach((s,j)=>{
+      if(j){const p=sl[j-1],gap=tm(s.start)-(tm(p.start)+p.min);
+        if(gap>0)h+=`<div class="text-[11px] text-center text-zinc-400 py-0.5">☕ ${hm(tm(p.start)+p.min)} · pause ${gap} min</div>`;
+        else if(gap<0)h+=`<div class="text-[11px] text-center text-red-500 py-0.5">⚠ chevauchement</div>`}
+      h+=slotCard(s)});
+    return `<div data-day="${k}" class="rounded-2xl border ${k==tk?'border-indigo-400 bg-indigo-50/50 dark:bg-indigo-500/5':'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900'} p-2 min-h-[16rem] space-y-1.5">
+    <div class="flex items-center justify-between px-1"><div><div class="text-xs font-semibold">${DN[d.getDay()]}${d.getDate()}</div><div class="text-[10px] text-zinc-500">${dt?fmtT(dt*60):'—'}</div></div><button class="text-zinc-400 hover:text-indigo-500 text-lg leading-none" data-a="adds" data-v="${k}">＋</button></div>
+    ${es.map(e=>`<div class="rounded-lg px-1.5 py-1 text-[11px] font-medium bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300">🎓 ${hh(e.date.slice(11,16))} · ${esc(cidS(e.cid).code)}</div>`).join('')}${h}</div>`;
+  };
+  return head('Programme d\'étude',lab+` · ${fmtT(tot*60)} planifiées · ${dn}/${wsl.length} faits`,ctrl)
+   +`<div class="card mb-5 hover:!shadow-sm"><div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">${f('Début','start','time')}${f('Fin','end','time')}${f('Bloc (min)','work','number','min="10" max="180"')}${f('Pause courte','sb','number','min="0" max="60"')}${f('Pause longue','lb','number','min="0" max="120"')}${f('Blocs/pause','every','number','min="1" max="10"')}${f('Max/jour','max','number','min="1" max="15"')}</div>
+   <div class="flex flex-wrap items-center gap-x-4 gap-y-2 mt-4 text-sm"><span class="text-xs font-medium text-zinc-500">Jours d'étude</span>${[1,2,3,4,5,6,0].map(n=>`<label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-c="pcfg" data-k="day" data-n="${n}" ${g.days.includes(n)?'checked':''}>${DN[n]}</label>`).join('')}</div></div>
+   <div class="overflow-x-auto pb-2"><div class="grid grid-cols-7 gap-2 min-w-[980px]">${days.map(col).join('')}</div></div>`;
+}
+function slotForm(id,date){
+  const s=id?S.plan.slots.find(x=>x.id==id):{cid:fl()[0]?.id||S.courses[0]?.id,date,start:S.plan.cfg.start,min:S.plan.cfg.work,title:''};
+  if(!s||!s.cid)return toast('Créez d\'abord un cours');
+  modal(id?'Modifier le bloc':'Nouveau bloc d\'étude',fld('Cours',sel('s-c',opts(),s.cid))+`<div class="grid grid-cols-3 gap-3">${fld('Date',`<input id="s-d" type="date" class="inp" value="${s.date}">`)}${fld('Début',`<input id="s-s" type="time" class="inp" value="${s.start}">`)}${fld('Durée (min)',`<input id="s-m" type="number" min="5" max="240" class="inp" value="${s.min}">`)}</div>`+fld('Intitulé',`<input id="s-t" class="inp" value="${esc(s.title)}" placeholder="Chapitre / objectif">`),
+  ()=>{const d=$('#s-d').value,st=$('#s-s').value,m=+$('#s-m').value;if(!d||!st||!(m>0))return toast('Date, heure et durée requises');
+    const o={cid:$('#s-c').value,date:d,start:st,min:m,title:$('#s-t').value.trim()||'Révision'};
+    if(id){if(o.cid!=s.cid){s.chid='';s.k=''}Object.assign(s,o)}else S.plan.slots.push({id:uid(),chid:'',k:'',done:0,...o});
+    close();save();render();toast('Bloc enregistré')});
+}
+
+/* ----- Pomodoro ----- */
+function stHtml(){const cs=fl(),mx=Math.max(1,...cs.map(c=>c.study||0));return cs.length?cs.map(c=>`<div class="mb-3.5 last:mb-0"><div class="flex justify-between text-sm mb-1"><span class="truncate">${esc(c.name)}</span><span class="text-zinc-500 shrink-0 ml-2">${fmtT(c.study||0)}</span></div>${bar((c.study||0)/mx*100,c.color)}</div>`).join(''):`<p class="text-sm text-zinc-500">Aucun cours.</p>`}
+function vPomo(){
+  const cs=fl();if(!cs.find(c=>c.id==P.cid))P.cid=cs[0]?.id||'';
+  return head('Pomodoro',lbl())+`<div class="grid lg:grid-cols-5 gap-5"><div class="card lg:col-span-3 text-center">
+  <div id="pm" class="text-sm font-medium text-zinc-500"></div>
+  <div class="relative w-64 h-64 mx-auto my-4"><svg viewBox="0 0 100 100" class="-rotate-90 w-full h-full"><circle cx="50" cy="50" r="45" fill="none" stroke-width="4" class="stroke-zinc-200 dark:stroke-zinc-800"/><circle id="pr" cx="50" cy="50" r="45" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="282.7" style="transition:stroke-dashoffset 1s linear"/></svg><div id="pt" class="absolute inset-0 grid place-items-center text-5xl font-semibold tabular-nums"></div></div>
+  <div class="max-w-xs mx-auto">${fld('Cours révisé',cs.length?sel('pc',cs.map(c=>[c.id,c.name]),P.cid,'data-c="pcid"'):`<p class="text-sm text-zinc-500">Créez d'abord un cours.</p>`)}</div>
+  <div class="flex justify-center gap-2 mt-5"><button id="pb" class="btn pri !px-6" data-a="pstart"></button><button class="btn" data-a="preset">↺ Réinitialiser</button><button class="btn" data-a="pskip">⏭ Passer</button></div>
+  <div class="flex justify-center gap-4 mt-6 max-w-xs mx-auto">${fld('Travail (min)',`<input type="number" min="1" max="120" class="inp" value="${S.pomo.w}" data-c="pset" data-k="w">`)}${fld('Pause (min)',`<input type="number" min="1" max="60" class="inp" value="${S.pomo.b}" data-c="pset" data-k="b">`)}</div></div>
+  <div class="card lg:col-span-2"><h2 class="font-semibold mb-4">Temps d'étude par cours</h2><div id="pst"></div></div></div>`;
+}
+function upPomo(){
+  const tot=(P.mode=='w'?S.pomo.w:S.pomo.b)*60,m=Math.floor(P.left/60),s=P.left%60;
+  if($('#wt')){$('#wt').textContent=`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;$('#wb').textContent=P.run?'⏸':'▶';$('#wm').textContent=P.mode=='w'?'🎯':'☕';$('#ws').textContent='⏱ '+fmtT(cid(P.cid)?.study||0)}
+  if(!$('#pt'))return;
+  $('#pt').textContent=`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  $('#pr').style.strokeDashoffset=282.7*(1-P.left/tot);$('#pr').style.stroke=P.mode=='w'?(cid(P.cid)?.color||'#6366f1'):'#10b981';
+  $('#pm').textContent=P.mode=='w'?`🎯 Travail · session ${P
