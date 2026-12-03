@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#4f46e5">
+<title>StudyFlow · Ton espace d’études</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>tailwind.config={darkMode:'media'}</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="/sf-auth.js"></script>
+<style type="text/tailwindcss">
+@layer components{
+.inp{@apply w-full px-3.5 py-2.5 rounded-xl text-sm bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition}
+.btn{@apply inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-500 active:scale-95 transition disabled:opacity-60}
+.tab{@apply flex-1 py-2 rounded-lg text-sm font-medium text-zinc-500 transition}
+.tab.on{@apply bg-white dark:bg-zinc-700 shadow text-indigo-600 dark:text-indigo-300}
+}
+body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
+</style>
+</head>
+<body class="min-h-screen antialiased bg-gradient-to-b from-indigo-50 via-white to-zinc-50 dark:from-indigo-950/40 dark:via-zinc-950 dark:to-zinc-950 text-zinc-800 dark:text-zinc-100">
+<header class="max-w-6xl mx-auto px-6 py-5 flex items-center justify-between">
+  <div class="text-xl font-bold tracking-tight">🎓 StudyFlow</div>
+  <span class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">Version alpha</span>
+</header>
+
+<main class="max-w-6xl mx-auto px-6 py-8 md:py-14 grid md:grid-cols-2 gap-12 items-center">
+  <section>
+    <span class="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">Gratuit · Sans pub · Sans e-mail</span>
+    <h1 class="text-4xl md:text-5xl font-bold tracking-tight mt-4 leading-tight">Tout ton bachelier, au même endroit.</h1>
+    <p class="text-zinc-600 dark:text-zinc-400 mt-4 text-lg">Suis tes chapitres, génère ton planning de blocus, révise avec des flashcards et surligne tes synthèses PDF. Tes données sont sauvegardées sur ton compte et te suivent sur tous tes appareils.</p>
+    <div class="grid grid-cols-2 gap-3 mt-8 text-sm">
+      <div class="rounded-2xl p-4 bg-white/80 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">📅 <b>Planning intelligent</b><div class="text-xs text-zinc-500 mt-1">Selon tes examens et tes crédits</div></div>
+      <div class="rounded-2xl p-4 bg-white/80 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">☁️ <b>Sauvegarde cloud</b><div class="text-xs text-zinc-500 mt-1">Retrouve tout après changement d’appareil</div></div>
+      <div class="rounded-2xl p-4 bg-white/80 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">🃏 <b>Flashcards</b><div class="text-xs text-zinc-500 mt-1">Partage tes paquets à ta promo</div></div>
+      <div class="rounded-2xl p-4 bg-white/80 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">🔒 <b>Données privées</b><div class="text-xs text-zinc-500 mt-1">Chaque compte ne voit que ses données</div></div>
+    </div>
+  </section>
+
+  <section class="rounded-3xl p-6 md:p-8 bg-white dark:bg-zinc-900 border border-indigo-100 dark:border-indigo-900/40 shadow-xl">
+    <!-- Déjà connecté -->
+    <div id="v-ok" class="hidden text-center space-y-4">
+      <div class="text-4xl">👋</div>
+      <h2 class="text-xl font-semibold">Content de te revoir <span id="who"></span></h2>
+      <a href="/app.html" class="btn w-full !py-3">Ouvrir StudyFlow →</a>
+      <button id="b-out" class="text-xs text-zinc-500 underline">Ce n’est pas moi · se déconnecter</button>
+    </div>
+
+    <!-- Connexion / inscription -->
+    <form id="v-auth" class="space-y-4" autocomplete="on" novalidate>
+      <div class="flex p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800">
+        <button type="button" class="tab on" data-m="in">Connexion</button>
+        <button type="button" class="tab" data-m="up">Créer un compte</button>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-zinc-500 mb-1" for="u">Nom d’utilisateur</label>
+        <input id="u" class="inp" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ex. camille_03" maxlength="24">
+        <p id="h-u" class="hidden text-xs text-zinc-500 mt-1">3 à 24 caractères : lettres, chiffres, . _ -</p>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-zinc-500 mb-1" for="p">Mot de passe</label>
+        <div class="relative">
+          <input id="p" type="password" class="inp pr-12" autocomplete="current-password" placeholder="••••••••">
+          <button type="button" id="eye" class="absolute right-3 top-1/2 -translate-y-1/2 text-sm" aria-label="Afficher le mot de passe">👁️</button>
+        </div>
+        <p id="h-p" class="hidden text-xs text-zinc-500 mt-1">8 caractères minimum.</p>
+      </div>
+      <div id="r-p2" class="hidden">
+        <label class="block text-xs font-medium text-zinc-500 mb-1" for="p2">Confirmer le mot de passe</label>
+        <input id="p2" type="password" class="inp" autocomplete="new-password">
+      </div>
+      <div class="flex items-center justify-between text-sm">
+        <label class="flex items-center gap-2 cursor-pointer"><input id="rm" type="checkbox" checked class="w-4 h-4 accent-indigo-600"> Rester connecté</label>
+        <button type="button" id="b-forgot" class="text-indigo-600 dark:text-indigo-300 underline text-xs">Mot de passe oublié ?</button>
+      </div>
+      <p id="err" class="hidden text-sm text-red-600 dark:text-red-400" role="alert"></p>
+      <button id="go" class="btn w-full !py-3 text-base">Se connecter</button>
+    </form>
+
+    <!-- Mot de passe oublié -->
+    <form id="v-forgot" class="hidden space-y-4" novalidate>
+      <h2 class="text-lg font-semibold">🔑 Mot de passe oublié</h2>
+      <p class="text-sm text-zinc-600 dark:text-zinc-400">Comme il n’y a pas d’e-mail sur ton compte, la demande est traitée à la main : indique ton nom d’utilisateur, ton application de mail s’ouvrira avec un message prêt à envoyer à l’administrateur. <b>N’écris jamais ton mot de passe dans le mail.</b></p>
+      <input id="fu" class="inp" placeholder="Ton nom d’utilisateur" autocapitalize="none" maxlength="24">
+      <p id="ferr" class="hidden text-sm text-red-600"></p>
+      <button class="btn w-full">📧 Envoyer la demande</button>
+      <button type="button" id="b-back" class="text-xs text-zinc-500 underline w-full">← Retour</button>
+    </form>
+  </section>
+</main>
+
+<footer class="text-center text-xs text-zinc-500 py-8 px-4">StudyFlow alpha · Tes cours restent privés : seul ton compte peut les lire.</footer>
+
+<script>
+const $=s=>document.querySelector(s);let mode='in';
+const fr=m=>({'Invalid login credentials':'Nom d’utilisateur ou mot de passe incorrect.','User already registered':'Ce nom d’utilisateur est déjà pris.','Failed to fetch':'Serveur injoignable, réessaie.'}[m]||(/rate limit|too many/i.test(m)?'Trop de tentatives, patiente une minute.':(/Password should/i.test(m)?'Mot de passe trop faible (8 caractères min.).':'Erreur : '+m)));
+const err=(id,m)=>{const e=$(id);e.textContent=m||'';e.classList.toggle('hidden',!m)};
+function setMode(m){mode=m;document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.m==m));
+  const up=m=='up';$('#r-p2').classList.toggle('hidden',!up);$('#h-u').classList.toggle('hidden',!up);$('#h-p').classList.toggle('hidden',!up);
+  $('#p').autocomplete=up?'new-password':'current-password';$('#go').textContent=up?'Créer mon compte':'Se connecter';err('#err')}
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setMode(t.dataset.m));
+$('#eye').onclick=()=>{const p=$('#p');p.type=p.type=='password'?'text':'password'};
+$('#b-forgot').onclick=()=>{$('#v-auth').classList.add('hidden');$('#v-forgot').classList.remove('hidden');$('#fu').value=$('#u').value};
+$('#b-back').onclick=()=>{$('#v-forgot').classList.add('hidden');$('#v-auth').classList.remove('hidden')};
+
+$('#v-auth').onsubmit=async e=>{e.preventDefault();err('#err');
+  const u=$('#u').value.trim().toLowerCase(),p=$('#p').value,up=mode=='up';
+  if(!SF.USER_RE.test(u))return err('#err','Nom d’utilisateur invalide (3 à 24 : lettres, chiffres, . _ -).');
+  if(p.length<8)return err('#err','Le mot de passe doit faire au moins 8 caractères.');
+  if(up&&p!==$('#p2').value)return err('#err','Les deux mots de passe ne correspondent pas.');
+  $('#go').disabled=true;
+  try{
+    const{data,error}=await(up?SF.signup(u,p,$('#rm').checked):SF.login(u,p,$('#rm').checked));
+    if(error)throw error;
+    if(!data.session)throw new Error('Inscription enregistrée mais confirmation e-mail encore active côté Supabase.');
+    location.href='/app.html';
+  }catch(x){err('#err',fr(x.message||String(x)))}
+  $('#go').disabled=false};
+
+$('#v-forgot').onsubmit=async e=>{e.preventDefault();err('#ferr');
+  const u=$('#fu').value.trim().toLowerCase();if(!SF.USER_RE.test(u))return err('#ferr','Nom d’utilisateur invalide.');
+  try{await SF.sb.rpc('request_password_reset',{p_username:u})}catch(x){}
+  const body=`Bonjour,\n\nJe souhaite réinitialiser le mot de passe de mon compte StudyFlow.\nNom d'utilisateur : ${u}\n\nMerci !`;
+  location.href='mailto:stiroxdev@gmail.com?subject='+encodeURIComponent('StudyFlow – changement de mot de passe ('+u+')')+'&body='+encodeURIComponent(body)};
+
+(async()=>{
+  try{await SF.init();const s=await SF.session();
+    if(s){$('#v-auth').classList.add('hidden');$('#v-ok').classList.remove('hidden');$('#who').textContent=s.user.user_metadata?.username||'';
+      $('#b-out').onclick=async()=>{await SF.logout();location.reload()}}
+  }catch(x){err('#err','Configuration serveur manquante (variables Vercel).')}
+})();
+</script>
+</body>
+</html>

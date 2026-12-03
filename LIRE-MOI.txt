@@ -1,0 +1,4 @@
+StudyFlow - tout est prêt, il suffit d'uploader ce dossier sur Vercel (GitHub ou "vercel deploy").
+1) Supabase : Authentication > Providers > Email > désactiver "Confirm email", puis coller supabase.sql dans SQL Editor > Run.
+2) Vercel : variables d'environnement SUPABASE_URL et SUPABASE_ANON_KEY (clé anon, jamais service_role).
+3) Déployer.
