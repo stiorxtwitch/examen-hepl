@@ -30,6 +30,8 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-ser
 body.focus aside,body.focus header,body.focus #mnav{display:none}
 body.focus .rd{height:calc(100vh - 1.5rem)}
 body.focus #main{max-width:none;padding:.75rem}
+.paper>div{height:32px;border-bottom:1px solid rgba(0,0,0,.12)}
+.paper input[type=text],.paper input:not([type]){height:30px}
 </style>
 <style>body{visibility:hidden}</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -189,7 +191,7 @@ function makeTemplate(tpl,sysKey,userName){
     bloc:1, q:'Q1',
     cfg,
     pomo:{w:25,b:5},
-    courses:C, exams, decks, tasks, hist:[],
+    courses:C, exams, decks, tasks, hist:[], todo:[],
     plan:{slots:[],cfg:{start:'08:00',end:'20:00',work:50,sb:10,lb:30,every:3,max:6,days:[1,2,3,4,5,6,0]}}
   };
 }
@@ -198,7 +200,7 @@ let S=load();
 const norm=()=>{
   if(!S)return;
   S.cfg=Object.assign({userName:'',yr:'Bloc',p1:'Q1',p2:'Q2',ann:'Vue annuelle',max:20,pass:10,ects:true,lastExport:Date.now()},S.cfg||{});
-  S.exams=S.exams||[];S.decks=S.decks||[];S.pomo=S.pomo||{w:25,b:5};S.tasks=S.tasks||[];S.hist=S.hist||[];S.plan=S.plan||{};S.plan.slots=S.plan.slots||[];
+  S.exams=S.exams||[];S.todo=S.todo||[];S.decks=S.decks||[];S.pomo=S.pomo||{w:25,b:5};S.tasks=S.tasks||[];S.hist=S.hist||[];S.plan=S.plan||{};S.plan.slots=S.plan.slots||[];
   S.plan.cfg=Object.assign({start:'08:00',end:'20:00',work:50,sb:10,lb:30,every:3,max:6,days:[1,2,3,4,5,6,0]},S.plan.cfg||{});
 };
 if(S){S.onboarded=true;norm();}
@@ -522,8 +524,26 @@ function vSettings(){
   </div>`;
 }
 
+/* ----- To-do list (bloc-notes libre) ----- */
+const TCOL=['#fef08a','#bbf7d0','#fbcfe8','#bae6fd','#ddd6fe','#fed7aa'];
+function vTodo(){
+  S.todo=S.todo||[];
+  const tot=S.todo.reduce((a,l)=>a+l.items.length,0),dn=S.todo.reduce((a,l)=>a+l.items.filter(i=>i.d).length,0);
+  return head('To-do list',tot?`${dn}/${tot} tâches faites`:'Ton bloc-notes libre : écris ce que tu veux',`<button class="btn pri" data-a="newtl">＋ Nouveau bloc-notes</button>`)
+   +(S.todo.length?`<div class="grid md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">${S.todo.map(todoCard).join('')}</div>`:empty('Aucun bloc-notes pour l\'instant. Crée le premier avec « Nouveau bloc-notes » !'));
+}
+function todoCard(l){
+  const n=l.items.filter(i=>i.d).length;
+  return `<div class="rounded-2xl shadow-sm hover:shadow-md transition p-4 text-zinc-800" style="background:${l.color}">
+  <div class="flex items-center gap-2 mb-2"><input class="bg-transparent font-semibold text-base flex-1 min-w-0 outline-none border-b border-transparent focus:border-zinc-500/40" data-c="tltitle" data-id="${l.id}" value="${esc(l.title)}" placeholder="Titre"><span class="text-xs text-zinc-600">${n}/${l.items.length}</span><button class="text-zinc-600 hover:text-red-600" data-a="deltl" data-id="${l.id}" title="Supprimer ce bloc-notes">🗑️</button></div>
+  <div class="paper text-sm">
+  ${l.items.map(i=>`<div class="flex items-center gap-2 group"><input type="checkbox" class="w-4 h-4 cursor-pointer accent-zinc-800" data-c="tlchk" data-id="${l.id}" data-t="${i.id}" ${i.d?'checked':''}><input class="bg-transparent flex-1 min-w-0 outline-none ${i.d?'line-through opacity-50':''}" data-c="tlitem" data-id="${l.id}" data-t="${i.id}" value="${esc(i.t)}"><button class="opacity-40 hover:opacity-100 hover:text-red-600" data-a="deltli" data-id="${l.id}" data-t="${i.id}" title="Supprimer">×</button></div>`).join('')}
+  <div class="flex items-center gap-2"><span class="w-4 text-center text-zinc-500">＋</span><input id="tn-${l.id}" class="bg-transparent flex-1 min-w-0 outline-none placeholder:text-zinc-500" placeholder="Nouvelle tâche… (Entrée)"></div></div>
+  <div class="flex items-center justify-between mt-3"><div class="flex gap-1.5">${TCOL.map(k=>`<button data-a="tlcol" data-id="${l.id}" data-v="${k}" class="w-5 h-5 rounded-full border border-black/20 ${l.color==k?'ring-2 ring-zinc-700':''}" style="background:${k}"></button>`).join('')}</div>${n?`<button class="text-xs underline text-zinc-600 hover:text-red-600" data-a="tlclr" data-id="${l.id}">Effacer les faites</button>`:''}</div></div>`;
+}
+
 /* ---------- Rendu ---------- */
-const NAV=[['dash','🏠','Tableau de bord'],['cours','📚','Cours'],['exam','🗓️','Examens'],['plan','📅','Programme'],['pomo','⏱️','Pomodoro'],['notes','🎯','Notes & moyenne'],['flash','🃏','Flashcards'],['pdf','📄','Synthèses & PDF'],['fb','💬','Retour alpha'],['set','⚙️','Paramètres']];
+const NAV=[['dash','🏠','Tableau de bord'],['cours','📚','Cours'],['exam','🗓️','Examens'],['plan','📅','Programme'],['pomo','⏱️','Pomodoro'],['todo','✅','To-do list'],['notes','🎯','Notes & moyenne'],['flash','🃏','Flashcards'],['pdf','📄','Synthèses & PDF'],['fb','💬','Retour alpha'],['set','⚙️','Paramètres']];
 function render(anim){
   document.documentElement.classList.toggle('dark',S?S.theme=='dark':matchMedia('(prefers-color-scheme: dark)').matches);
   if(!S||!S.onboarded){
@@ -537,7 +557,7 @@ function render(anim){
   $('#tb').innerHTML=seg([[1,`${S.cfg.yr} 1`],[2,`${S.cfg.yr} 2`],[3,`${S.cfg.yr} 3`]],S.bloc,'bloc')+seg([['Q1',S.cfg.p1],['Q2',S.cfg.p2],['A',S.cfg.ann]],S.q,'q');
   const nv=NAV.map(([k,i,l])=>`<button data-a="view" data-v="${k}" class="nav ${V.v==k?'on':''}"><span>${i}</span>${l}</button>`).join('');
   $('#nav').innerHTML=nv;$('#mnav').innerHTML=nv;
-  const m=$('#main');m.innerHTML=({dash:vDash,cours:vCours,exam:vExam,plan:vPlan,pomo:vPomo,notes:vNotes,flash:vFlash,pdf:vPdf,fb:vFeedback,set:vSettings})[V.v]();
+  const m=$('#main');m.innerHTML=({dash:vDash,cours:vCours,exam:vExam,plan:vPlan,pomo:vPomo,todo:vTodo,notes:vNotes,flash:vFlash,pdf:vPdf,fb:vFeedback,set:vSettings})[V.v]();
   if(anim){m.classList.remove('fade');void m.offsetWidth;m.classList.add('fade')}
   $('#th').textContent=S.theme=='dark'?'☀️':'🌙';upPomo();
   // Rappel de sauvegarde tous les 7 jours
@@ -675,6 +695,23 @@ const C={
   pcid:(d,t)=>{P.cid=t.value},
   pset:(d,t)=>{S.pomo[d.k]=Math.max(1,+t.value||1);save();if(!P.run){P.mode='w';P.left=S.pomo.w*60}upPomo()}
 };
+
+/* ---------- To-do list : actions ---------- */
+const tl=id=>(S.todo||[]).find(x=>x.id==id);
+Object.assign(A,{
+  newtl:()=>{S.todo=S.todo||[];S.todo.unshift({id:uid(),title:'Nouveau bloc-notes',color:TCOL[S.todo.length%TCOL.length],items:[]});save();render()},
+  deltl:d=>{const l=tl(d.id);if(!l)return;if(l.items.length&&!confirm(`Supprimer « ${l.title||'ce bloc-notes'} » ?`))return;S.todo=S.todo.filter(x=>x.id!=l.id);save();render()},
+  addti:d=>{const l=tl(d.id),i=$('#tn-'+d.id),t=i&&i.value.trim();if(!l||!t)return;l.items.push({id:uid(),t,d:0});save();render();$('#tn-'+d.id)?.focus()},
+  deltli:d=>{const l=tl(d.id);if(!l)return;l.items=l.items.filter(x=>x.id!=d.t);save();render()},
+  tlclr:d=>{const l=tl(d.id);if(!l)return;l.items=l.items.filter(x=>!x.d);save();render()},
+  tlcol:d=>{const l=tl(d.id);if(!l)return;l.color=d.v;save();render()}
+});
+Object.assign(C,{
+  tlchk:(d,t)=>{const x=tl(d.id)?.items.find(i=>i.id==d.t);if(x){x.d=t.checked?1:0;save();render()}},
+  tlitem:(d,t)=>{const l=tl(d.id);if(!l)return;const v=t.value.trim();if(!v)l.items=l.items.filter(i=>i.id!=d.t);else{const x=l.items.find(i=>i.id==d.t);if(x)x.t=v}save();render()},
+  tltitle:(d,t)=>{const l=tl(d.id);if(l){l.title=t.value.trim();save()}}
+});
+document.addEventListener('keydown',e=>{const id=e.target.id||'';if(e.key=='Enter'&&id.startsWith('tn-'))A.addti({id:id.slice(3)})});
 
 /* ---------- Import intelligent (Sauvegarde complète, Paquet partagé ou Cursus partagé) ---------- */
 function doImport(f){
