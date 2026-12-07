@@ -8,10 +8,35 @@
     if (!ses) return location.replace('/');
     const uid = ses.user.id, uname = ses.user.user_metadata?.username || 'compte';
 
+    // PDF : le cache local des fichiers déjà envoyés sur Google Drive est effacé en cas de changement de compte / déconnexion
+    // (les PDF pas encore envoyés restent, pour ne rien perdre). La liste est reconstruite depuis Drive à la connexion.
+    const purgePdfCache = () => new Promise(done => {
+      try {
+        const r = indexedDB.open('mes_cours_pdf', 1);
+        r.onupgradeneeded = () => r.transaction.abort(); // base inexistante : rien à purger
+        r.onerror = r.onblocked = () => done();
+        r.onsuccess = () => {
+          const d = r.result;
+          try {
+            const t = d.transaction('files', 'readwrite');
+            t.objectStore('files').openCursor().onsuccess = e => { const c = e.target.result; if (c) { if (c.value.did) c.delete(); c.continue(); } };
+            t.oncomplete = t.onerror = t.onabort = () => { d.close(); done(); };
+          } catch (e) { d.close(); done(); }
+        };
+      } catch (e) { done(); }
+    });
+
     // Cache local d'un autre compte => on le purge. Premier passage sur cet appareil => on garde (migration).
     const prev = localStorage.getItem(LAST);
-    if (prev && prev !== uid) { localStorage.removeItem(KEY); localStorage.removeItem('mes_cours_v1'); }
+    if (prev && prev !== uid) { localStorage.removeItem(KEY); localStorage.removeItem('mes_cours_v1'); await purgePdfCache(); }
     localStorage.setItem(LAST, uid);
+
+    // Google Drive : crée le dossier du compte (StudyFlow/<compte>) dès la première connexion sur cet appareil
+    const DF = 'sf_drive_' + uid;
+    if (!localStorage.getItem(DF)) {
+      fetch('/api/drive?a=ensure', { headers: { Authorization: 'Bearer ' + ses.access_token } })
+        .then(r => { if (r.ok) localStorage.setItem(DF, '1'); }).catch(() => {});
+    }
 
     const push = async () => {
       const v = localStorage.getItem(KEY); if (!v) return true;
@@ -39,6 +64,7 @@
     bar.insertAdjacentHTML('afterbegin', `<span class="hidden sm:inline-flex items-center gap-1 text-xs text-zinc-500 px-2" title="Synchronisé"><span id="sf-st">☁️</span> ${uname.replace(/[<>&"]/g, '')}</span><button class="btn" id="sf-out" title="Se déconnecter">🚪 <span class="hidden sm:inline">Déconnexion</span></button>`);
     document.getElementById('sf-out').onclick = async () => {
       if (!(await push()) && !confirm('Synchronisation impossible : des modifications risquent d\'être perdues. Se déconnecter quand même ?')) return;
+      await purgePdfCache();
       await SF.logout();
       [KEY, 'mes_cours_v1', LAST].forEach(k => localStorage.removeItem(k)); // appareil partagé : on ne laisse rien en cache
       location.replace('/');

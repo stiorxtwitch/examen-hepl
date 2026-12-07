@@ -596,7 +596,7 @@ const A={
   },
   rewelcome:()=>{S.onboarded=false;save();render(1)},
   legal:()=>modal('Confidentialité & À propos',`<div class="text-sm text-zinc-600 dark:text-zinc-300 space-y-2.5 leading-relaxed">
-    <p><strong>🔒 100 % privé :</strong> StudyFlow ne possède aucun serveur central. Vos cours, notes, flashcards et fichiers PDF sont stockés uniquement dans la mémoire locale de votre navigateur (<code>localStorage</code> et <code>IndexedDB</code>).</p>
+    <p><strong>🔒 100 % privé :</strong> Vos cours, notes et flashcards sont liés à votre compte. Vos fichiers PDF sont enregistrés sur Google Drive, dans un dossier à votre nom, afin de rester disponibles sur tous vos appareils ; une copie est gardée dans votre navigateur pour la lecture hors-ligne.</p>
     <p><strong>💾 Sauvegardes :</strong> Si vous videz l'historique ou les données de navigation de votre navigateur, vos données locales seront effacées. Utilisez régulièrement le bouton <em>Sauvegarder</em> en haut à droite.</p>
     <p><strong>🤝 Partage :</strong> Vous pouvez exporter un paquet de flashcards ou votre liste de cours et l'envoyer à vos camarades. Ils pourront l'importer sans écraser leurs propres données.</p>
     <p><strong>💬 Retour alpha :</strong> Seuls la note et le commentaire que vous envoyez volontairement via l'onglet « Retour alpha » quittent votre appareil.</p>
@@ -636,12 +636,12 @@ const A={
     toast('Fichier calendrier (.ics) téléchargé 📆');
   },
   imp:()=>$('#imp').click(),
-  reset:async()=>{if(!confirm('Effacer toutes les données et repartir sur un espace vierge ?'))return;
+  reset:async()=>{if(!confirm('Effacer toutes les données et repartir sur un espace vierge ? (Tes PDF sur Google Drive seront mis à la corbeille.)'))return;
     try{await Promise.all(PF.slice().map(delPf))}catch(e){}
     Rd=null;V.pf=null;document.body.classList.remove('focus');S=makeTemplate('empty','be',S.cfg.userName);V.fd=V.rv=null;V.wk=0;V.cm=null;P.slot=null;save();render(1);toast('Espace réinitialisé')},
   mclose:close,mok:()=>MK&&MK(),
   newc:()=>courseForm(),editc:d=>courseForm(d.id),
-  delc:d=>{const c=cid(d.id);if(!c||!confirm(`Supprimer « ${c.name} » avec ses examens et flashcards ?`))return;S.courses=S.courses.filter(x=>x.id!=c.id);S.exams=S.exams.filter(x=>x.cid!=c.id);S.decks=S.decks.filter(x=>x.cid!=c.id);S.tasks=S.tasks.filter(x=>x.cid!=c.id);S.plan.slots=S.plan.slots.filter(x=>x.cid!=c.id);PF.filter(f=>f.cid==c.id).forEach(delPf);save();render()},
+  delc:d=>{const c=cid(d.id);if(!c||!confirm(`Supprimer « ${c.name} » avec ses examens, flashcards et synthèses PDF ?`))return;S.courses=S.courses.filter(x=>x.id!=c.id);S.exams=S.exams.filter(x=>x.cid!=c.id);S.decks=S.decks.filter(x=>x.cid!=c.id);S.tasks=S.tasks.filter(x=>x.cid!=c.id);S.plan.slots=S.plan.slots.filter(x=>x.cid!=c.id);PF.filter(f=>f.cid==c.id).forEach(f=>delPf(f).catch(()=>{}));save();render()},
   addch:d=>{const i=$('#nc-'+d.id),t=i.value.trim(),c=cid(d.id);if(!t||!c)return;c.ch.push({id:uid(),t,r:0,s:0,e:0});save();render();$('#nc-'+d.id)?.focus()},
   delch:d=>{const c=cid(d.id);if(!c)return;c.ch=c.ch.filter(h=>h.id!=d.h);save();render()},
   addtask:d=>{const i=$('#nt-'+d.id),t=i&&i.value.trim();if(!t)return;S.tasks.push({id:uid(),cid:d.id,t,d:0});save();render();$('#nt-'+d.id)?.focus()},
@@ -779,22 +779,79 @@ let PF=[],Rd=null,pdfReady=null;
 const COLS=['#facc15','#4ade80','#f472b6','#38bdf8'];
 const dbp=new Promise((res,rej)=>{const r=indexedDB.open('mes_cours_pdf',1);r.onupgradeneeded=()=>{r.result.createObjectStore('files',{keyPath:'id'});r.result.createObjectStore('ann')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const tx=async(st,mode,fn)=>{const d=await dbp;return new Promise((res,rej)=>{const t=d.transaction(st,mode),q=fn(t.objectStore(st));t.oncomplete=()=>res(q&&q.result);t.onerror=t.onabort=()=>rej(t.error)})};
-dbp.then(()=>tx('files','readonly',s=>s.getAll())).then(x=>{PF=x||[];if(V.v=='pdf')render()}).catch(()=>{});
-const delPf=async f=>{PF=PF.filter(x=>x.id!=f.id);await tx('files','readwrite',s=>s.delete(f.id));await tx('ann','readwrite',s=>s.delete(IDBKeyRange.bound(f.id+':',f.id+':\uffff')))};
+/* ---------- Google Drive : les PDF sont rangés dans StudyFlow/<compte>/<cours>-<q>-b<bloc>/ (voir api/drive.js) ---------- */
+const DV={on:null,busy:0,again:0,up:0,t:0,used:0,quota:0,uid:'',user:''}; // on: null = inconnu · true = Drive actif · false = Drive non configuré (mode local)
+const dapi=async(a,o={})=>{const ss=await SF.session();if(!ss)throw Object.assign(new Error('auth'),{status:401});
+  const r=await fetch('/api/drive?a='+a+(o.qs||''),{method:o.body?'POST':'GET',headers:{Authorization:'Bearer '+ss.access_token,...(o.body?{'Content-Type':'application/json'}:{})},body:o.body?JSON.stringify(o.body):undefined});
+  if(!r.ok){let c='';try{c=(await r.json()).error}catch(_){}throw Object.assign(new Error(c||'drive'),{status:r.status,code:c})}
+  return o.raw?r:r.json()};
+const dErr=e=>({quota_exceeded:'Espace Drive de ton compte plein : supprime d\'anciens PDF',file_too_big:'PDF trop lourd (60 Mo maximum)'}[e.code]||'');
+async function driveUp(file,c,lid){ // envoi direct du navigateur vers Google (session créée par le serveur)
+  const {uploadUrl}=await dapi('init',{body:{name:file.name,size:file.size,cid:c.id,course:c.name,q:c.q,bloc:c.bloc,lid}});
+  const r=await fetch(uploadUrl,{method:'PUT',headers:{'Content-Type':'application/pdf'},body:file});
+  if(!r.ok)throw new Error('upload');
+  try{return(await r.json()).id||''}catch(_){return ''}
+}
+async function driveGet(f){ // téléchargement par morceaux (limite de taille des réponses Vercel)
+  const parts=[];let got=0,total=f.size||1;
+  while(got<total){const r=await dapi('get',{qs:'&id='+f.did+'&start='+got,raw:true});total=+r.headers.get('X-Total-Size')||total;const b=await r.arrayBuffer();if(!b.byteLength)break;parts.push(b);got+=b.byteLength}
+  return new Blob(parts,{type:'application/pdf'});
+}
+const rmLocal=async f=>{PF=PF.filter(x=>x.id!=f.id);await tx('files','readwrite',s=>s.delete(f.id));await tx('ann','readwrite',s=>s.delete(IDBKeyRange.bound(f.id+':',f.id+':\uffff')))};
+const delPf=async f=>{if(f.did&&window.SF&&SF.sb){try{await dapi('del',{body:{did:f.did}})}catch(e){if(e.status!=404)throw e}}await rmLocal(f)};
+async function driveSync(){
+  if(!window.SF||!SF.sb||DV.on===false)return;
+  if(DV.busy){DV.again=1;return}
+  DV.busy=1;DV.t=Date.now();let ch=0,sent=0,fail='';
+  try{
+    const j=await dapi('list');DV.on=true;DV.used=j.used;DV.quota=j.quota;
+    const dids=new Set(j.files.map(f=>f.did));
+    for(const f of j.files){ // 1) fichiers présents sur Drive (autres appareils inclus)
+      let l=PF.find(x=>x.id==f.lid);
+      if(!l){l={id:f.lid,added:f.added};PF.push(l)}
+      else if(l.did==f.did&&l.cid==(f.cid||l.cid)&&l.name==f.name)continue;
+      Object.assign(l,{did:f.did,cid:f.cid||l.cid,name:f.name,size:f.size,u:DV.uid});
+      await tx('files','readwrite',s=>s.put(l));ch=1;
+    }
+    if(!DV.up)for(const l of PF.slice())if(l.did&&!dids.has(l.did)){await rmLocal(l);ch=1} // 2) supprimés ailleurs
+    for(const l of PF.filter(x=>!x.did&&x.blob)){ // 3) PDF encore uniquement locaux => envoi vers Drive
+      const c=cid(l.cid);if(!c)continue;
+      try{DV.up++;l.up=1;if(V.v=='pdf'&&!V.pf)render();l.did=await driveUp(l.blob,c,l.id);l.u=DV.uid;l.up=0;await tx('files','readwrite',s=>s.put(l));sent++;ch=1;if(!l.did)DV.again=1}
+      catch(e){if(e.status==503){DV.on=false;break}fail=dErr(e)||'Envoi vers Google Drive impossible pour le moment (le PDF reste sur cet appareil)'}
+      finally{DV.up--;l.up=0}
+    }
+    const j2=sent?await dapi('list').catch(()=>null):null;if(j2){DV.used=j2.used;DV.quota=j2.quota}
+  }catch(e){if(e.status==503)DV.on=false;else console.warn('Drive',e)}
+  finally{
+    DV.busy=0;
+    if(V.v=='pdf'&&!V.pf&&(ch||DV.on===false))render();
+    if(sent)toast(sent+' PDF enregistré'+(sent>1?'s':'')+' sur Google Drive ☁️');else if(fail)toast(fail);
+    if(DV.again){DV.again=0;setTimeout(driveSync,400)}
+  }
+}
+dbp.then(async()=>{
+  const ss=await SF.session();DV.uid=ss?.user.id||'';DV.user=ss?.user.user_metadata?.username||'';
+  const all=await tx('files','readonly',s=>s.getAll());
+  PF=(all||[]).filter(r=>!r.u||r.u==DV.uid); // jamais les PDF d'un autre compte
+  if(V.v=='pdf'&&!V.pf)render();
+  driveSync();
+}).catch(()=>{});
 function ensurePdf(){return pdfReady||(pdfReady=(async()=>{const L=window.pdfjsLib;if(!L)throw new Error('pdfjs');const u='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   try{L.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([await(await fetch(u)).text()],{type:'text/javascript'}))}catch(e){L.GlobalWorkerOptions.workerSrc=u}return L})())}
 
 function vPdf(){
   if(V.pf&&Rd)return `<div class="rd flex flex-col gap-3"><div id="rtb" class="card !p-3 flex flex-wrap items-center gap-2 hover:!shadow-sm">${tbHtml()}</div>
    <div id="pgw" class="flex-1 overflow-auto rounded-2xl bg-zinc-200/70 dark:bg-zinc-900 p-4">${Rd.doc?`<div class="relative mx-auto w-fit shadow-xl bg-white"><canvas id="pdfc" class="block"></canvas><canvas id="anc" class="absolute inset-0" style="mix-blend-mode:multiply"></canvas></div>`:`<div class="text-center text-zinc-500 py-16">Chargement du PDF…</div>`}</div></div>`;
+  if(DV.on!==false&&Date.now()-DV.t>30000)setTimeout(driveSync,0); // recharge la liste depuis Drive (autre appareil)
   const cs=fl().filter(c=>PF.some(f=>f.cid==c.id)),orph=PF.filter(f=>!cid(f.cid));
   return head('Synthèses & PDF',lbl(),`<button class="btn pri" data-a="pimp">＋ Importer des PDF</button>`)
    +(cs.length?cs.map(c=>`<div class="mb-6"><h2 class="font-semibold mb-3"><span class="inline-block w-2.5 h-2.5 rounded-full mr-2" style="background:${c.color}"></span>${esc(c.name)} <span class="text-xs font-normal text-zinc-500">· ${esc(c.code)} · ${fmtT(c.study||0)} d'étude</span></h2><div class="space-y-2">
    ${PF.filter(f=>f.cid==c.id).map(pfRow).join('')}</div></div>`).join(''):empty('Aucune synthèse pour cette sélection. Importez vos PDF et associez-les à un cours.'))
    +(orph.length?`<div class="mb-6"><h2 class="font-semibold mb-3 text-zinc-500">Sans cours associé</h2><div class="space-y-2">${orph.map(pfRow).join('')}</div></div>`:'')
-   +`<p class="text-xs text-zinc-500">Les PDF et surlignements restent dans ce navigateur (IndexedDB) et ne sont pas inclus dans la sauvegarde JSON.</p>`;
+   +(DV.on?`<p class="text-xs text-zinc-500">☁️ Tes PDF sont enregistrés sur Google Drive (dossier « ${esc(DV.user||'ton compte')} ») et accessibles depuis tous tes appareils.${DV.quota?` Espace utilisé : ${(DV.used/1048576).toFixed(0)} Mo sur ${(DV.quota/1048576).toFixed(0)} Mo.`:''} Les surlignements restent pour l'instant sur l'appareil où tu les as faits.</p>`
+    :`<p class="text-xs text-zinc-500">Les PDF et surlignements restent dans ce navigateur (IndexedDB) et ne sont pas inclus dans la sauvegarde JSON.</p>`);
 }
-const pfRow=f=>`<div class="card !p-4 flex items-center gap-3"><div class="text-2xl">📄</div><div class="flex-1 min-w-0"><div class="font-medium truncate">${esc(f.name)}</div><div class="text-xs text-zinc-500">${(f.size/1048576).toFixed(1)} Mo · ajouté le ${new Date(f.added).toLocaleDateString('fr-BE')}</div></div><button class="btn pri" data-a="openpf" data-id="${f.id}">Ouvrir</button><button class="btn !px-2.5" data-a="delpf" data-id="${f.id}" title="Supprimer">🗑️</button></div>`;
+const pfRow=f=>`<div class="card !p-4 flex items-center gap-3"><div class="text-2xl">📄</div><div class="flex-1 min-w-0"><div class="font-medium truncate">${esc(f.name)}</div><div class="text-xs text-zinc-500">${(f.size/1048576).toFixed(1)} Mo · ajouté le ${new Date(f.added).toLocaleDateString('fr-BE')}${DV.on===false?'':f.up?' · ⏫ envoi vers Drive…':f.did?' · ☁️ Google Drive':' · 📱 cet appareil seulement'}</div></div><button class="btn pri" data-a="openpf" data-id="${f.id}">Ouvrir</button><button class="btn !px-2.5" data-a="delpf" data-id="${f.id}" title="Supprimer">🗑️</button></div>`;
 function tbHtml(){
   const R=Rd,c=cid(R.rec.cid),b=(a,l,x='',on=0,t='')=>`<button class="btn !px-2.5 ${on?'!bg-indigo-600 !text-white':''}" data-a="${a}" ${x} title="${t}">${l}</button>`;
   return `<button class="btn" data-a="closepf">← Synthèses</button><div class="min-w-0 max-w-[14rem] truncate text-sm font-medium"><span class="inline-block w-2.5 h-2.5 rounded-full mr-1.5" style="background:${c?.color||'#888'}"></span>${esc(R.rec.name)}</div>
@@ -833,14 +890,15 @@ const saveAnn=()=>tx('ann','readwrite',s=>s.put(Rd.strokes,Rd.id+':'+Rd.n)).catc
 
 Object.assign(A,{
   pimp:()=>{const cs=fl();if(!cs.length)return toast('Aucun cours dans cette sélection : créez-en un d\'abord');
-    modal('Importer des synthèses PDF',fld('Cours associé',sel('p-c',cs.map(c=>[c.id,c.name]),cs[0].id))+fld('Fichiers PDF',`<input id="p-f" type="file" accept="application/pdf,.pdf" multiple class="inp">`),
+    modal('Importer des synthèses PDF',fld('Cours associé',sel('p-c',cs.map(c=>[c.id,c.name]),cs[0].id))+fld('Fichiers PDF',`<input id="p-f" type="file" accept="application/pdf,.pdf" multiple class="inp">`)+(DV.on===false?'':`<p class="text-xs text-zinc-500">☁️ Rangés automatiquement sur Google Drive, dans un dossier du type <em>anglais-q1-b2</em> (cours · période · bloc).</p>`),
     async()=>{const fs=[...$('#p-f').files].filter(f=>f.type=='application/pdf'||/\.pdf$/i.test(f.name)),k=$('#p-c').value;if(!fs.length)return toast('Choisissez au moins un fichier PDF');
-      try{for(const f of fs){const r={id:uid(),cid:k,name:f.name,size:f.size,added:Date.now(),blob:f};await tx('files','readwrite',s=>s.put(r));PF.push(r)}close();render();toast(fs.length+' PDF importé(s) ✔')}catch(e){toast('Import impossible')}},'Importer')},
+      try{for(const f of fs){const r={id:uid(),cid:k,name:f.name,size:f.size,added:Date.now(),blob:f,u:DV.uid};await tx('files','readwrite',s=>s.put(r));PF.push(r)}close();render();toast(fs.length+' PDF importé(s) ✔'+(DV.on===false?'':' · envoi vers Google Drive…'));driveSync()}catch(e){toast('Import impossible')}},'Importer')},
   openpf:async d=>{const f=PF.find(x=>x.id==d.id);if(!f)return;
     try{const L=await ensurePdf();S.pp=S.pp||{};Rd={id:f.id,rec:f,doc:null,n:S.pp[f.id]||1,total:0,scale:1,fit:true,tool:'off',color:COLS[0],w:16,strokes:[]};V.pf=f.id;if(cid(f.cid))P.cid=f.cid;render(1);
+      if(!f.blob){toast('Téléchargement depuis Google Drive…');f.blob=await driveGet(f);tx('files','readwrite',s=>s.put(f)).catch(()=>{})}
       const doc=await L.getDocument({data:await f.blob.arrayBuffer()}).promise;if(!Rd||Rd.id!=f.id)return;Rd.doc=doc;Rd.total=doc.numPages;Rd.n=Math.min(Rd.n,Rd.total);render()}
     catch(e){pdfReady=null;Rd=null;V.pf=null;render();toast('Lecture impossible : PDF illisible ou hors-ligne')}},
-  delpf:async d=>{const f=PF.find(x=>x.id==d.id);if(f&&confirm(`Supprimer « ${f.name} » et ses surlignements ?`)){await delPf(f);render();toast('Synthèse supprimée')}},
+  delpf:async d=>{const f=PF.find(x=>x.id==d.id);if(f&&confirm(`Supprimer « ${f.name} » et ses surlignements ?${f.did?' Le fichier sera aussi mis à la corbeille de Google Drive.':''}`)){try{await delPf(f);render();toast('Synthèse supprimée')}catch(e){toast('Suppression impossible : vérifie ta connexion et réessaie')}}},
   closepf:()=>{Rd=null;V.pf=null;document.body.classList.remove('focus');if(document.fullscreenElement)document.exitFullscreen();render(1)},
   rprev:()=>rgo(Rd.n-1),rnext:()=>rgo(Rd.n+1),
   rzin:()=>{Rd.fit=false;Rd.scale=Math.min(4,Rd.scale*1.2);rPage()},
@@ -876,7 +934,7 @@ function vFeedback(){
     <div class="flex gap-1 mb-4" role="radiogroup" aria-label="Note sur 5">${[1,2,3,4,5].map(i=>`<button data-a="fbstar" data-v="${i}" aria-label="${i} étoile${i>1?'s':''}" class="text-3xl transition active:scale-90 ${i<=n?'':'grayscale opacity-30'}">⭐</button>`).join('')}</div>
     ${fld('Commentaire <span class="text-red-500">*</span> (10 caractères minimum)',`<textarea id="fb-c" rows="5" maxlength="2000" class="inp" placeholder="Ce que tu aimes, ce qui bug, les fonctionnalités qui te manquent…">${esc(V.fbTxt||'')}</textarea>`)}
     <button class="btn pri mt-4" data-a="fbsend">📨 Envoyer mon avis</button>
-    <p class="text-xs text-zinc-500 mt-3">Seuls ta note et ton commentaire sont envoyés. Tes cours, notes et PDF restent sur ton appareil.</p>
+    <p class="text-xs text-zinc-500 mt-3">Seuls ta note et ton commentaire sont envoyés. Tes cours, notes et PDF ne sont pas partagés.</p>
   </div>`;
 }
 Object.assign(A,{
